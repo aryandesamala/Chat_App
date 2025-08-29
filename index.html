@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Firebase Real-Time Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes slideInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease-out forwards;
+        }
+        .message-bubble {
+            animation: slideInUp 0.4s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 text-gray-800 antialiased">
+
+    <div id="loading-overlay" class="fixed inset-0 bg-white bg-opacity-75 flex items-center justify-center z-50">
+        <div class="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500"></div>
+    </div>
+
+    <div id="auth-container" class="min-h-screen flex items-center justify-center p-4 hidden">
+        <div class="max-w-md w-full bg-white p-8 rounded-2xl shadow-xl animate-fade-in">
+            <form id="login-form" class="space-y-6">
+                <h2 class="text-3xl font-bold text-center text-gray-800">Welcome Back!</h2>
+                <div id="login-error" class="text-red-500 text-sm hidden text-center p-2 bg-red-50 rounded-md"></div>
+                <div>
+                    <label for="login-email" class="text-sm font-medium">Email</label>
+                    <input type="email" id="login-email" required class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                </div>
+                <div>
+                    <label for="login-password" class="text-sm font-medium">Password</label>
+                    <input type="password" id="login-password" required class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white py-2.5 rounded-lg hover:bg-blue-700 transition-all duration-300 shadow-md hover:shadow-lg transform hover:-translate-y-0.5">Login</button>
+                <p class="text-center text-sm">Don't have an account? <a href="#" id="show-register" class="text-blue-600 hover:underline font-semibold">Register</a></p>
+            </form>
+
+            <form id="register-form" class="space-y-6 hidden">
+                <h2 class="text-3xl font-bold text-center text-gray-800">Create Account</h2>
+                <div id="register-error" class="text-red-500 text-sm hidden text-center p-2 bg-red-50 rounded-md"></div>
+                <div>
+                    <label for="register-email" class="text-sm font-medium">Email</label>
+                    <input type="email" id="register-email" required class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                </div>
+                <div>
+                    <label for="register-password" class="text-sm font-medium">Password</label>
+                    <input type="password" id="register-password" required class="w-full px-4 py-2 mt-1 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                </div>
+                <button type="submit" class="w-full bg-green-600 text-white py-2.5 rounded-lg hover:bg-green-700 transition-all duration-300 shadow-md hover:shadow-lg transform hover:-translate-y-0.5">Register</button>
+                <p class="text-center text-sm">Already have an account? <a href="#" id="show-login" class="text-blue-600 hover:underline font-semibold">Login</a></p>
+            </form>
+        </div>
+    </div>
+
+    <div id="username-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 backdrop-blur-sm flex items-center justify-center z-40 hidden p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-sm animate-fade-in">
+            <h2 class="text-2xl font-bold text-center mb-4">Choose your username</h2>
+            <p class="text-center text-gray-600 mb-6">This name will be visible to other users.</p>
+            <form id="username-form">
+                <div id="username-error" class="text-red-500 text-sm hidden mb-2 text-center p-2 bg-red-50 rounded-md"></div>
+                <input type="text" id="username-input" placeholder="Enter username" required class="w-full px-4 py-2 text-center border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                <button type="submit" class="w-full mt-4 bg-blue-600 text-white py-2.5 rounded-lg hover:bg-blue-700 transition-all duration-300 shadow-md hover:shadow-lg transform hover:-translate-y-0.5">Save and Enter Chat</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="chat-container" class="h-screen flex hidden p-4">
+        <div class="w-full h-full flex rounded-2xl shadow-2xl bg-white/50 backdrop-blur-xl overflow-hidden">
+            <aside class="w-full md:w-1/3 lg:w-1/4 bg-white/70 border-r border-gray-200/50 flex flex-col">
+                <header class="p-4 border-b border-gray-200/80 flex justify-between items-center shrink-0">
+                    <div class="flex items-center space-x-3">
+                         <div class="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+                        <span id="user-display" class="font-bold text-gray-700 text-sm truncate"></span>
+                    </div>
+                    <button id="logout-button" class="text-sm text-gray-500 hover:text-red-600 transition-colors">Logout</button>
+                </header>
+                <div class="p-4 border-b border-gray-200/80 shrink-0">
+                    <form id="create-room-form">
+                        <input type="text" id="room-name-input" placeholder="Create a new room" required class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition" />
+                    </form>
+                    <div id="room-error" class="text-red-500 text-xs mt-1 hidden"></div>
+                </div>
+                <div id="rooms-list" class="flex-grow overflow-y-auto">
+                </div>
+            </aside>
+
+            <main id="chat-window" class="flex-grow flex flex-col bg-slate-50/50">
+                <div id="welcome-screen" class="flex-grow flex flex-col items-center justify-center text-center p-4">
+                     <svg class="w-20 h-20 text-gray-300 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
+                    </svg>
+                    <h2 class="text-xl font-semibold text-gray-700">Welcome to ChatApp</h2>
+                    <p class="text-gray-500">Select a room to start messaging or create a new one.</p>
+                </div>
+
+                <div id="room-content" class="flex-grow flex flex-col min-h-0 hidden">
+                    <header class="bg-white/60 backdrop-blur-md p-4 border-b border-gray-200/80 flex justify-between items-center shrink-0">
+                        <h2 id="current-room-name" class="font-bold text-lg text-gray-800"></h2>
+                        <input type="text" id="search-input" placeholder="Search messages..." class="px-3 py-1.5 text-sm w-48 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                    </header>
+                    <div id="messages-container" class="flex-grow p-4 overflow-y-auto">
+                    </div>
+                    <footer class="bg-white/60 backdrop-blur-md p-4 border-t border-gray-200/80 shrink-0">
+                        <form id="send-message-form" class="flex items-center space-x-3">
+                            <input type="text" id="message-input" placeholder="Type your message..." autocomplete="off" required class="flex-grow px-4 py-2.5 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                            <button type="submit" class="bg-blue-600 text-white rounded-full p-3 hover:bg-blue-700 transition-all duration-300 shadow-md hover:shadow-lg transform hover:scale-110">
+                                <svg class="w-6 h-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
+                                </svg>
+                            </button>
+                        </form>
+                        <div id="message-error" class="text-red-500 text-sm text-right mt-1 hidden"></div>
+                    </footer>
+                </div>
+            </main>
+        </div>
+    </div>
+    
+    <div id="confirm-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 backdrop-blur-sm flex items-center justify-center z-50 hidden p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-sm animate-fade-in">
+            <h2 id="confirm-modal-title" class="text-xl font-bold text-center mb-4">Are you sure?</h2>
+            <p id="confirm-modal-text" class="text-center text-gray-600 mb-6"></p>
+            <div class="flex justify-center gap-4">
+                <button id="confirm-modal-cancel" class="px-6 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 transition">Cancel</button>
+                <button id="confirm-modal-confirm" class="px-6 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 transition">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="edit-room-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 backdrop-blur-sm flex items-center justify-center z-50 hidden p-4">
+        <div class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-sm animate-fade-in">
+            <h2 class="text-xl font-bold text-center mb-4">Edit Room Name</h2>
+            <form id="edit-room-form">
+                <input type="text" id="edit-room-input" required class="w-full px-4 py-2 text-center border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                <div class="flex justify-center gap-4 mt-6">
+                    <button type="button" id="edit-room-cancel" class="px-6 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 transition">Cancel</button>
+                    <button type="submit" class="px-6 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-analytics.js";
+        import { 
+            getAuth, 
+            onAuthStateChanged,
+            createUserWithEmailAndPassword,
+            signInWithEmailAndPassword,
+            signOut,
+            setPersistence,
+            browserLocalPersistence
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getDatabase,
+            ref,
+            onValue,
+            push,
+            serverTimestamp,
+            query,
+            orderByChild,
+            off,
+            get,
+            set,
+            remove
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBTL3oUJYw8D8nfOVdkMXRcAyGSulvKCz4",
+            authDomain: "chat-app-ebac1.firebaseapp.com",
+            databaseURL: "https://chat-app-ebac1-default-rtdb.firebaseio.com",
+            projectId: "chat-app-ebac1",
+            storageBucket: "chat-app-ebac1.firebasestorage.app",
+            messagingSenderId: "298974587734",
+            appId: "1:298974587734:web:1e294f6e972c14053704f7",
+            measurementId: "G-4X6BX835EG"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const analytics = getAnalytics(app);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+
+        let currentRoomId = null;
+        let messagesRef = null;
+        let allMessages = [];
+        let currentUsername = null;
+        let unsubscribeRooms = null;
+
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const authContainer = document.getElementById('auth-container');
+        const chatContainer = document.getElementById('chat-container');
+        
+        const loginForm = document.getElementById('login-form');
+        const registerForm = document.getElementById('register-form');
+        const loginError = document.getElementById('login-error');
+        const registerError = document.getElementById('register-error');
+
+        const showRegisterLink = document.getElementById('show-register');
+        const showLoginLink = document.getElementById('show-login');
+        
+        const usernameModal = document.getElementById('username-modal');
+        const usernameForm = document.getElementById('username-form');
+        const usernameError = document.getElementById('username-error');
+
+        const userDisplay = document.getElementById('user-display');
+        const logoutButton = document.getElementById('logout-button');
+        const createRoomForm = document.getElementById('create-room-form');
+        const roomsList = document.getElementById('rooms-list');
+        const sendMessageForm = document.getElementById('send-message-form');
+        
+        const welcomeScreen = document.getElementById('welcome-screen');
+        const roomContent = document.getElementById('room-content');
+        const currentRoomName = document.getElementById('current-room-name');
+        const messagesContainer = document.getElementById('messages-container');
+        const searchInput = document.getElementById('search-input');
+        const roomError = document.getElementById('room-error');
+        const messageError = document.getElementById('message-error');
+        
+        const confirmModal = document.getElementById('confirm-modal');
+        const confirmModalText = document.getElementById('confirm-modal-text');
+        const confirmModalConfirm = document.getElementById('confirm-modal-confirm');
+        const confirmModalCancel = document.getElementById('confirm-modal-cancel');
+        
+        const editRoomModal = document.getElementById('edit-room-modal');
+        const editRoomForm = document.getElementById('edit-room-form');
+        const editRoomInput = document.getElementById('edit-room-input');
+        const editRoomCancel = document.getElementById('edit-room-cancel');
+
+        let onConfirmAction = null;
+        let onSaveAction = null;
+
+        function showConfirmModal(text, onConfirm) {
+            confirmModalText.textContent = text;
+            onConfirmAction = onConfirm;
+            confirmModal.classList.remove('hidden');
+        }
+
+        confirmModalCancel.addEventListener('click', () => {
+            confirmModal.classList.add('hidden');
+            onConfirmAction = null;
+        });
+
+        confirmModalConfirm.addEventListener('click', () => {
+            if (onConfirmAction) {
+                onConfirmAction();
+            }
+            confirmModal.classList.add('hidden');
+            onConfirmAction = null;
+        });
+
+        function showEditModal(currentName, onSave) {
+            editRoomInput.value = currentName;
+            onSaveAction = onSave;
+            editRoomModal.classList.remove('hidden');
+            editRoomInput.focus();
+        }
+
+        editRoomCancel.addEventListener('click', () => {
+            editRoomModal.classList.add('hidden');
+            onSaveAction = null;
+        });
+
+        editRoomForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (onSaveAction) {
+                onSaveAction(editRoomInput.value.trim());
+            }
+            editRoomModal.classList.add('hidden');
+            onSaveAction = null;
+        });
+
+
+        setPersistence(auth, browserLocalPersistence);
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                const userRef = ref(db, `users/${user.uid}`);
+                const snapshot = await get(userRef);
+                const userData = snapshot.val();
+                
+                if (userData && userData.username) {
+                    currentUsername = userData.username;
+                    showChat();
+                } else {
+                    authContainer.classList.add('hidden');
+                    usernameModal.classList.remove('hidden');
+                }
+            } else {
+                authContainer.classList.remove('hidden');
+                chatContainer.classList.add('hidden');
+                usernameModal.classList.add('hidden');
+                currentUsername = null;
+                if (messagesRef) off(messagesRef);
+                if (unsubscribeRooms) {
+                    unsubscribeRooms();
+                    unsubscribeRooms = null;
+                }
+            }
+            loadingOverlay.classList.add('hidden');
+        });
+
+        function showChat() {
+            usernameModal.classList.add('hidden');
+            authContainer.classList.add('hidden');
+            chatContainer.classList.remove('hidden');
+            userDisplay.textContent = currentUsername;
+            fetchRooms();
+        }
+
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            loadingOverlay.classList.remove('hidden');
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+                loginError.classList.add('hidden');
+            } catch (error) {
+                loginError.textContent = error.message;
+                loginError.classList.remove('hidden');
+                loadingOverlay.classList.add('hidden');
+            }
+        });
+
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            loadingOverlay.classList.remove('hidden');
+            const email = document.getElementById('register-email').value;
+            const password = document.getElementById('register-password').value;
+            try {
+                await createUserWithEmailAndPassword(auth, email, password);
+                registerError.classList.add('hidden');
+            } catch (error) {
+                registerError.textContent = error.message;
+                registerError.classList.remove('hidden');
+                loadingOverlay.classList.add('hidden');
+            }
+        });
+
+        usernameForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const usernameInput = document.getElementById('username-input');
+            const newUsername = usernameInput.value.trim();
+
+            if (newUsername.length < 3) {
+                usernameError.textContent = 'Username must be at least 3 characters.';
+                usernameError.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                const userRef = ref(db, `users/${auth.currentUser.uid}`);
+                await set(userRef, { username: newUsername });
+                currentUsername = newUsername;
+                showChat();
+            } catch (error) {
+                console.error("Error setting username:", error);
+                usernameError.textContent = "Could not save username. Check rules and try again.";
+                usernameError.classList.remove('hidden');
+            }
+        });
+
+        logoutButton.addEventListener('click', () => {
+            signOut(auth);
+        });
+
+        showRegisterLink.addEventListener('click', (e) => {
+            e.preventDefault();
+            loginForm.classList.add('hidden');
+            registerForm.classList.remove('hidden');
+        });
+
+        showLoginLink.addEventListener('click', (e) => {
+            e.preventDefault();
+            registerForm.classList.add('hidden');
+            loginForm.classList.remove('hidden');
+        });
+
+        function fetchRooms() {
+            if (!auth.currentUser) {
+                console.error("Attempted to fetch rooms without an authenticated user.");
+                roomsList.innerHTML = `<div class="p-4 text-sm text-red-600"><strong>Error:</strong> Authentication is required to load rooms. Please log in.</div>`;
+                return;
+            }
+
+            const roomsRef = ref(db, 'rooms');
+            
+            if (unsubscribeRooms) {
+                unsubscribeRooms();
+            }
+
+            unsubscribeRooms = onValue(roomsRef, (snapshot) => {
+                roomsList.innerHTML = '';
+                const roomsData = snapshot.val();
+                if (!roomsData) {
+                    roomsList.innerHTML = `<p class="p-4 text-sm text-gray-500">No rooms yet. Create one!</p>`;
+                    return;
+                }
+                
+                const roomsArray = Object.entries(roomsData).map(([id, data]) => ({ id, ...data }));
+                roomsArray.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                roomsArray.forEach(room => {
+                    const roomEl = document.createElement('div');
+                    roomEl.className = `px-4 py-3 cursor-pointer transition-colors duration-200 border-l-4 group relative ${room.id === currentRoomId ? 'bg-blue-100 border-blue-500' : 'border-transparent hover:bg-slate-200/50'}`;
+                    roomEl.dataset.id = room.id;
+                    roomEl.dataset.name = room.name;
+
+                    const isCreator = auth.currentUser && room.createdBy === auth.currentUser.uid;
+                    const controlsHTML = isCreator ? `
+                        <div class="absolute right-2 top-1/2 -translate-y-1/2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button data-action="edit" class="p-1 text-gray-500 hover:text-blue-600 rounded-full hover:bg-blue-100" title="Edit room name">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.5L14.732 3.732z"></path></svg>
+                            </button>
+                            <button data-action="delete" class="p-1 text-gray-500 hover:text-red-600 rounded-full hover:bg-red-100" title="Delete room">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                        </div>` : '';
+
+                    roomEl.innerHTML = `<p class="font-semibold text-gray-700 truncate pr-12">${room.name}</p>${controlsHTML}`;
+                    roomsList.appendChild(roomEl);
+                });
+            }, (error) => {
+                console.error("Firebase read error on rooms:", error);
+                roomsList.innerHTML = `<div class="p-4 m-4 text-sm text-red-800 bg-red-100 rounded-lg border border-red-300">
+                    <strong class="font-bold">Permission Denied</strong><br>
+                    Could not load rooms. Please check your Realtime Database security rules to ensure authenticated users can read '/rooms'.
+                </div>`;
+            });
+        }
+        
+        roomsList.addEventListener('click', (e) => {
+            const actionBtn = e.target.closest('[data-action]');
+            const roomEl = e.target.closest('[data-id]');
+
+            if (!roomEl) return;
+            const { id, name } = roomEl.dataset;
+
+            if (actionBtn) {
+                e.stopPropagation(); 
+                const action = actionBtn.dataset.action;
+                if (action === 'edit') {
+                    editRoom(id, name);
+                } else if (action === 'delete') {
+                    deleteRoom(id, name);
+                }
+            } else {
+                selectRoom(id, name);
+            }
+        });
+        
+        function editRoom(roomId, currentName) {
+            showEditModal(currentName, (newName) => {
+                if (newName && newName !== '' && newName !== currentName) {
+                    const roomRef = ref(db, `rooms/${roomId}/name`);
+                    set(roomRef, newName).catch(error => {
+                        console.error("Error updating room name:", error);
+                        roomError.textContent = "Failed to update room. Check permissions.";
+                        roomError.classList.remove('hidden');
+                    });
+                }
+            });
+        }
+
+        function deleteRoom(roomId, roomName) {
+            showConfirmModal(`Delete the room "${roomName}"? This will also delete all messages and cannot be undone.`, () => {
+                const roomRef = ref(db, `rooms/${roomId}`);
+                remove(roomRef).then(() => {
+                    if (currentRoomId === roomId) {
+                        currentRoomId = null;
+                        roomContent.classList.add('hidden');
+                        welcomeScreen.classList.remove('hidden');
+                    }
+                }).catch(error => {
+                    console.error("Error deleting room:", error);
+                    roomError.textContent = "Failed to delete room. Check permissions.";
+                    roomError.classList.remove('hidden');
+                });
+            });
+        }
+
+
+        function selectRoom(roomId, roomName) {
+            if (currentRoomId === roomId) return;
+            currentRoomId = roomId;
+            currentRoomName.textContent = roomName;
+            
+            document.querySelectorAll('#rooms-list [data-id]').forEach(el => {
+                const isSelected = el.dataset.id === roomId;
+                el.classList.toggle('bg-blue-100', isSelected);
+                el.classList.toggle('border-blue-500', isSelected);
+                el.classList.toggle('border-transparent', !isSelected);
+                el.classList.toggle('hover:bg-slate-200/50', !isSelected);
+            });
+
+            welcomeScreen.classList.add('hidden');
+            roomContent.classList.remove('hidden');
+
+            if (messagesRef) {
+                off(messagesRef);
+            }
+
+            messagesRef = ref(db, `rooms/${roomId}/messages`);
+            const q = query(messagesRef, orderByChild('createdAt'));
+            
+            onValue(q, (snapshot) => {
+                const messagesData = snapshot.val();
+                allMessages = [];
+                if (messagesData) {
+                    allMessages = Object.values(messagesData);
+                }
+                renderMessages(allMessages);
+            }, (error) => {
+                console.error("Firebase read error on messages:", error);
+                messagesContainer.innerHTML = `<div class="p-4 text-center text-red-600"><strong>Error:</strong> Could not load messages. Check your Realtime Database security rules.</div>`;
+            });
+        }
+
+        function renderMessages(messages) {
+            messagesContainer.innerHTML = '';
+            if (messages.length === 0) {
+                 messagesContainer.innerHTML = `<div class="text-center text-gray-500 p-4">No messages here yet. Be the first to say something!</div>`;
+            }
+            messages.forEach((msg, index) => {
+                const sent = msg.userId === auth.currentUser.uid;
+                const messageWrapper = document.createElement('div');
+                messageWrapper.className = `flex items-start my-4 gap-3 message-bubble ${sent ? 'flex-row-reverse' : ''}`;
+                messageWrapper.style.animationDelay = `${index * 50}ms`;
+
+                const avatar = document.createElement('div');
+                const username = msg.username || 'Anonymous';
+                const initial = username.charAt(0).toUpperCase();
+                const color = generateColorForString(username);
+                avatar.className = 'w-10 h-10 rounded-full flex items-center justify-center text-white font-bold shrink-0';
+                avatar.style.backgroundColor = color;
+                avatar.textContent = initial;
+
+                const messageContent = document.createElement('div');
+                messageContent.className = `flex flex-col ${sent ? 'items-end' : 'items-start'}`;
+
+                const userDisplayEl = document.createElement('div');
+                userDisplayEl.className = `text-xs text-gray-500 mb-1`;
+                userDisplayEl.textContent = username;
+                
+                const messageEl = document.createElement('div');
+                messageEl.className = `p-3 rounded-2xl max-w-md ${sent ? 'bg-blue-600 text-white rounded-br-none' : 'bg-white shadow-sm rounded-bl-none'}`;
+                
+                const messageText = document.createElement('p');
+                messageText.textContent = msg.text;
+
+                const timestamp = document.createElement('div');
+                timestamp.className = `text-xs mt-1 ${sent ? 'text-blue-200' : 'text-gray-400'}`;
+                timestamp.textContent = formatTimestamp(msg.createdAt);
+                
+                messageEl.appendChild(messageText);
+                
+                messageContent.appendChild(userDisplayEl);
+                messageContent.appendChild(messageEl);
+                messageContent.appendChild(timestamp);
+
+                messageWrapper.appendChild(avatar);
+                messageWrapper.appendChild(messageContent);
+                messagesContainer.appendChild(messageWrapper);
+            });
+
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        createRoomForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const roomNameInput = document.getElementById('room-name-input');
+            const roomName = roomNameInput.value.trim();
+            if (roomName && auth.currentUser) {
+                try {
+                    const roomsRef = ref(db, 'rooms');
+                    await push(roomsRef, {
+                        name: roomName,
+                        createdAt: serverTimestamp(),
+                        createdBy: auth.currentUser.uid
+                    });
+                    roomNameInput.value = '';
+                    roomError.classList.add('hidden');
+                } catch(error) {
+                    console.error("Error creating room:", error);
+                    roomError.textContent = "Permission denied. Check database rules.";
+                    roomError.classList.remove('hidden');
+                }
+            }
+        });
+
+        sendMessageForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const messageInput = document.getElementById('message-input');
+            const messageText = messageInput.value.trim();
+            if (messageText && currentRoomId && auth.currentUser) {
+                try {
+                    const messagesRef = ref(db, `rooms/${currentRoomId}/messages`);
+                    await push(messagesRef, {
+                        text: messageText,
+                        createdAt: serverTimestamp(),
+                        userId: auth.currentUser.uid,
+                        username: currentUsername
+                    });
+                    messageInput.value = '';
+                    messageError.classList.add('hidden');
+                } catch (error) {
+                    console.error("Error sending message: ", error);
+                    messageError.textContent = "Permission denied. Check database rules.";
+                    messageError.classList.remove('hidden');
+                }
+            }
+        });
+        
+        searchInput.addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            if (!searchTerm) {
+                renderMessages(allMessages);
+                return;
+            }
+            const filteredMessages = allMessages.filter(msg => 
+                msg.text.toLowerCase().includes(searchTerm) || 
+                (msg.username && msg.username.toLowerCase().includes(searchTerm))
+            );
+            renderMessages(filteredMessages);
+        });
+
+        function formatTimestamp(timestamp) {
+            if (!timestamp) return '';
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function generateColorForString(str) {
+            if (!str) return '#60a5fa';
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                hash = str.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            let color = '#';
+            const colors = [
+                '#ef4444', '#f97316', '#eab308', '#84cc16', '#22c55e', '#14b8a6',
+                '#06b6d4', '#3b82f6', '#8b5cf6', '#d946ef', '#ec4899', '#78716c'
+            ];
+            return colors[Math.abs(hash) % colors.length];
+        }
+    </script>
+</body>
+</html>
+
+
